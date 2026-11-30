@@ -23,6 +23,9 @@ static class Updater
     static UpdateInfo? _ready;
     static int _running; // 1 while a check runs: Settings' button can't start a second one
 
+    /// <summary>Runs just before the restart (the app saves its window placement here).</summary>
+    public static Action? BeforeRestart { get; set; }
+
     /// <summary>Starts a background check; reports each stage via <see cref="EngineHost.SetUpdateStatus"/>.</summary>
     public static void Check(EngineHost host)
     {
@@ -73,6 +76,7 @@ static class Updater
         if (_manager is not { } manager || _ready is not { } update) return;
         host.Flush();
         host.Shutdown();
+        BeforeRestart?.Invoke();
         manager.ApplyUpdatesAndRestart(update.TargetFullRelease);
     }
 }

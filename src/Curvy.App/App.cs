@@ -1,6 +1,8 @@
 using Curvy.App.Components;
 using Curvy.App.Services;
 using Curvy.App.Tray;
+using Curvy.Core.Storage;
+using Microsoft.UI.Reactor.Hosting.Persistence;
 using Microsoft.UI.Reactor;
 using Microsoft.UI.Reactor.Core;
 using Velopack;
@@ -21,16 +23,21 @@ Curvy.App.App.StartInTray = SingleInstance.IsTrayLaunch(Environment.GetCommandLi
 ReactorApp.ShutdownPolicy = ShutdownPolicy.Explicit;
 // Sizes are DIPs (they scale with display scaling). 1700 x 1050, but never larger than 95% of the
 // primary work area: at 150% a 1080p screen only has about 1280 x 690 DIPs.
+// That's only the first start: afterwards the window opens where and as large as it was left
+// (saved in Curvy's data folder; ignored if the monitor setup changed since).
 var (startWidth, startHeight) = Curvy.App.App.StartSize(1700, 1050);
+ReactorApp.WindowPersistenceStore = new JsonFileStore(Path.Combine(CurvyPaths.Root, "window.json"));
 ReactorApp.Run<Curvy.App.App>(new WindowSpec
 {
     Title = "Curvy",
     Width = startWidth,
     Height = startHeight,
-    MinWidth = 640,
-    MinHeight = 480,
+    MinWidth = 800,
+    MinHeight = 600,
     Icon = WindowIcon.FromPath(Path.Combine(AppContext.BaseDirectory, "Assets", "curvy.ico")),
     ActivateOnOpen = !Curvy.App.App.StartInTray,
+    PersistenceId = "main",
+    PersistPlacement = true,
 });
 
 namespace Curvy.App
@@ -74,10 +81,17 @@ namespace Curvy.App
                 {
                     if (e.Reason != WindowCloseReason.UserClosed) return;
                     e.Cancel = true;
+                    // The window is never really closed (where Reactor saves the placement): save now.
+                    window.SavePlacement();
                     window.Hide();
                 };
                 window.Closing += onClosing;
-                return () => window.Closing -= onClosing;
+                Updater.BeforeRestart = () => { if (window.IsVisible) window.SavePlacement(); };
+                return () =>
+                {
+                    window.Closing -= onClosing;
+                    Updater.BeforeRestart = null;
+                };
             }, window);
 
             // --tray: make sure the window stays hidden (it was opened without activation).
@@ -117,6 +131,7 @@ namespace Curvy.App
             {
                 host.Flush(); // write any pending (debounced) edit before leaving
                 host.Shutdown(); // stop watching config.txt
+                if (window is { IsVisible: true }) window.SavePlacement(); // hidden: saved when it was hidden
                 ReactorApp.Exit();
             }
 
