@@ -19,9 +19,9 @@ Curvy.App.App.StartInTray = SingleInstance.IsTrayLaunch(Environment.GetCommandLi
 
 // Tray app: closing the window only hides it; the process lives until "Exit".
 ReactorApp.ShutdownPolicy = ShutdownPolicy.Explicit;
-// Sizes are DIPs (they scale with display scaling). 1120 x 820, but never larger than 95% of the
+// Sizes are DIPs (they scale with display scaling). 1700 x 1050, but never larger than 95% of the
 // primary work area: at 150% a 1080p screen only has about 1280 x 690 DIPs.
-var (startWidth, startHeight) = Curvy.App.App.StartSize(1120, 820);
+var (startWidth, startHeight) = Curvy.App.App.StartSize(1700, 1050);
 ReactorApp.Run<Curvy.App.App>(new WindowSpec
 {
     Title = "Curvy",
