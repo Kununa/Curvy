@@ -127,7 +127,7 @@ public sealed class AutoEqPicker : Component<AutoEqPickerProps>
 
         return VStack(4,
             HStack(8,
-                box.Width(420).IsEnabled(busy is null),
+                box.Width(360).IsEnabled(busy is null),
                 busy is { } b
                     ? HStack(8,
                             ProgressRing().Width(16).Height(16).VAlign(VerticalAlignment.Center),

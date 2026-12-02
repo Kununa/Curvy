@@ -122,8 +122,10 @@ public sealed class ProfileEditor : Component<ProfileEditorProps>
         var (nameEdit, setNameEdit) = UseState<string?>(null);
         var (confirmDelete, setConfirmDelete) = UseState(false);
         var (hidden, updateHidden) = UseReducer(0); // bitmask of hidden GraphSeriesStyle values
-
-        // Leaving this profile (list switch, navigation, delete): persist pending edits now, so a
+        // Graph height follows the width: 600 when there's room, flatter on a slim window (so the
+        // cards below stay in view). ~370 = navigation pane + page padding; re-renders on resize.
+        var (windowWidth, _) = UseWindowSize();
+        var graphHeight = windowWidth <= 0 ? 600 : Math.Clamp((windowWidth - 370) * 0.55, 360, 600);        // Leaving this profile (list switch, navigation, delete): persist pending edits now, so a
         // rename committed on LostFocus right after the selection changed can't be lost.
         UseEffect(() => () => EngineHost.Instance.Flush(), props.Saved.Id);
 
@@ -268,18 +270,23 @@ public sealed class ProfileEditor : Component<ProfileEditorProps>
                 // Disabled: only the header row; the correction is kept for when it's switched back on.
                 p.AutoEqEnabled
                     ? VStack(8,
+                        autoEqSearch,
                         VStack(2,
                             Body(ae.Source.Headphone),
                             Caption(AutoEqText.Join(ae.Source.Source, ae.Source.Rig, $"{ae.Filters.Count} filters", $"fetched {ae.Source.FetchedAt.LocalDateTime:d}"))),
-                        autoEqSearch)
+                        // The correction's filters, read-only, in a collapsed section that opens
+                        // smoothly (the card grows with it); as wide as the search box.
+                        Component<Disclosure, DisclosureProps>(new DisclosureProps(
+                            $"Filters ({ae.Filters.Count})",
+                            AutoEqFilterTable.HeightFor(ae.Filters.Count),
+                            Component<AutoEqFilterTable, AutoEqFilterTableProps>(new AutoEqFilterTableProps(ae.Filters)))))
                     : null)
             : VStack(8,
                 BodyStrong("AutoEQ correction"),
-                Caption("No AutoEQ correction in this profile."),
-                autoEqSearch);
+                autoEqSearch,
+                Caption("No AutoEQ correction in this profile."));
 
-        var body = VStack(16,
-            Card(VStack(12,
+        var nameCard = Card(VStack(12,
                 nameBox,
                 // Label and switch on one line (no header above, no On/Off text).
                 HStack(12,
@@ -287,17 +294,35 @@ public sealed class ProfileEditor : Component<ProfileEditorProps>
                     ToggleSwitch(p.IgnoreUniversal, on => Update(x => x with { IgnoreUniversal = on }), "", "")
                         .MinWidth(0)
                         .AutomationName("Ignore universal preference")
-                        .VAlign(VerticalAlignment.Center)))),
-            Card(autoEq),
-            Card(Component<PreferenceEditor, PreferenceEditorProps>(new PreferenceEditorProps(
+                        .VAlign(VerticalAlignment.Center))))
+            .WithKey("name");
+        var autoEqCard = Card(autoEq).WithKey("autoeq");
+        var preferenceCard = Card(Component<PreferenceEditor, PreferenceEditorProps>(new PreferenceEditorProps(
                 p.Preference, pref => Update(x => x with { Preference = pref }), "Profile preference",
-                p.AutoEqEnabled ? p.AutoEq?.Filters : null))));
+                p.AutoEqEnabled ? p.AutoEq?.Filters : null)))
+            .WithKey("preference");
+
+        // One row that wraps: name, AutoEQ, preference side by side when there's room, otherwise
+        // the preference (its band table needs ~640 DIPs) moves to its own line, and on a narrow
+        // window all three stack, always in this order. Each card fills its share of its line.
+        // FlexStart (not Start, which the flex panel lays out at the bottom here): top-aligned.
+        var body = Border(FlexRow(
+                nameCard.Flex(grow: 1, basis: 360, alignSelf: FlexAlign.FlexStart),
+                // minWidth: room for the 360-wide search box plus the card padding.
+                autoEqCard.Flex(grow: 1, basis: 420, minWidth: 420, alignSelf: FlexAlign.FlexStart),
+                preferenceCard.Flex(grow: 1.6, basis: 640, alignSelf: FlexAlign.FlexStart)) with
+            {
+                Wrap = FlexWrap.Wrap, ColumnGap = 16, RowGap = 16, AlignItems = FlexAlign.FlexStart,
+            })
+            .MaxWidth(2000)
+            .HAlign(HorizontalAlignment.Left)
+            .Padding(0, 0, 16, 16);
 
         return (FlexColumn(
                 header.Flex(shrink: 0),
-                graph.Flex(basis: 600, shrink: 0),
+                graph.Flex(basis: graphHeight, shrink: 0),
                 seriesToggles.Flex(shrink: 0),
-                ScrollView(body.Padding(0, 0, 16, 16)).Flex(grow: 1, basis: 0),
+                ScrollView(body).Flex(grow: 1, basis: 0),
                 deleteDialog) with { RowGap = 12 })
             .FlexPadding(16);
     }
