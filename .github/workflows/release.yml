@@ -29,6 +29,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # all history and tags: the release notes list the commits since the last tag
 
       - uses: actions/setup-dotnet@v5
         with:
@@ -98,3 +100,20 @@ jobs:
             --tag "v${{ steps.version.outputs.version }}" `
             --targetCommitish "${{ github.sha }}"
           if ($LASTEXITCODE) { throw 'vpk upload failed' }
+
+      # Without a body GitHub shows only the tagged commit's message: list every commit since the
+      # previous tag instead (merges and chore commits left out).
+      - name: Release notes
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "v${{ steps.version.outputs.version }}"
+          $prev = git describe --tags --abbrev=0 --match 'v*' HEAD^ 2>$null
+          $range = if ($LASTEXITCODE -eq 0 -and $prev) { "$prev..HEAD" } else { 'HEAD' }
+          $lines = git log $range --no-merges --format='- %s' | Where-Object { $_ -notmatch '^- chore' }
+          if (-not $lines) { $lines = @('- Maintenance release.') }
+          $notes = "## What's changed`n`n" + ($lines -join "`n")
+          if ($prev) { $notes += "`n`n**Full changelog:** https://github.com/${{ github.repository }}/compare/$prev...$tag" }
+          gh release edit $tag --repo "${{ github.repository }}" --notes $notes
+          if ($LASTEXITCODE) { throw 'Setting the release notes failed' }
