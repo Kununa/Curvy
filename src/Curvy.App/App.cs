@@ -69,8 +69,11 @@ namespace Curvy.App
 
             void OpenWindow()
             {
-                window?.Show();
-                window?.Activate();
+                if (window is null) return;
+                window.Show();
+                window.Activate();
+                // Activate alone can't take the foreground for a redirected second launch (see Foreground).
+                Foreground.Bring(Microsoft.UI.Win32Interop.GetWindowFromWindowId(window.AppWindow.Id));
             }
 
             // Closing the window hides it instead (tray app).
